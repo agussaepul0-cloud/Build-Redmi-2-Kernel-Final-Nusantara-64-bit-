@@ -173,6 +173,9 @@ jobs:
             enable_if_exists "$iosched"
           done
 
+          # Matikan IOSCHED_ZEN agar tidak memicu redefinition __modver_attr di zen-iosched.c
+          ./scripts/config --file out/.config -d IOSCHED_ZEN || true
+
           for extra in \
             SWAP \
             ZSWAP \
