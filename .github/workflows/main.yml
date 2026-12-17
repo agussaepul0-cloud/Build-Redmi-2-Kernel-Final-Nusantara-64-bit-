@@ -36,9 +36,9 @@ jobs:
           path: |
             ~/tc
             ~/.ccache
-          key: redmi2-arm64-gcc49-${{ runner.os }}-${{ hashFiles('kernel/arch/arm64/configs/' + inputs.defconfig) }}
+          key: ${{ format('redmi2-arm64-gcc49-{0}-{1}', runner.os, inputs.defconfig) }}
           restore-keys: |
-            redmi2-arm64-gcc49-${{ runner.os }}-
+            redmi2-arm64-gcc49-
 
       - name: Setup GCC 4.9 Toolchain (AArch64)
         run: |
