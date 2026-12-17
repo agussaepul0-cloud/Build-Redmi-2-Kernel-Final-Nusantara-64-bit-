@@ -59,7 +59,6 @@ jobs:
             fi
           }
 
-          # 1. TCP Congestion Algorithms
           enable_if_exists "TCP_CONG_ADVANCED"
           for tcp in \
             TCP_CONG_BIC \
@@ -81,7 +80,6 @@ jobs:
             enable_if_exists "$tcp"
           done
 
-          # 2. CPU Governors (ondemand + opsi FKM)
           enable_if_exists "CPU_FREQ_GOV_ONDEMAND"
           enable_if_exists "CPU_FREQ_GOV_DEFAULT_ONDEMAND"
           for gov in \
@@ -105,7 +103,6 @@ jobs:
             enable_if_exists "$gov"
           done
 
-          # 3. GPU / Devfreq Governors
           for gpu_opt in \
             DEVFREQ_GOV_SIMPLE_ONDEMAND \
             DEVFREQ_GOV_PERFORMANCE \
@@ -116,7 +113,6 @@ jobs:
             enable_if_exists "$gpu_opt"
           done
 
-          # 4. I/O Schedulers
           for iosched in \
             IOSCHED_NOOP \
             IOSCHED_DEADLINE \
@@ -135,7 +131,6 @@ jobs:
             enable_if_exists "$iosched"
           done
 
-          # 5. Memory / ZRAM / LZ4 / Swap Extras
           for extra in \
             SWAP \
             ZSWAP \
@@ -202,83 +197,79 @@ jobs:
           cp "$IMG" ~/anykernel/
 
           cat << 'EOF' > ~/anykernel/apply_defaults.sh
-#!/system/bin/sh
-# 1. Swappiness 100
-if [ -e "/proc/sys/vm/swappiness" ]; then
-  echo 100 > /proc/sys/vm/swappiness 2>/dev/null || true
-fi
+          #!/system/bin/sh
+          if [ -e "/proc/sys/vm/swappiness" ]; then
+            echo 100 > /proc/sys/vm/swappiness 2>/dev/null || true
+          fi
 
-# 2. ZRAM 1GB (1073741824 bytes) + LZ4
-ZRAM_DEV="/dev/block/zram0"
-ZRAM_SYS="/sys/block/zram0"
-ZRAM_SIZE_BYTES="1073741824"
+          ZRAM_DEV="/dev/block/zram0"
+          ZRAM_SYS="/sys/block/zram0"
+          ZRAM_SIZE_BYTES="1073741824"
 
-if [ -b "$ZRAM_DEV" ] && [ -d "$ZRAM_SYS" ]; then
-  swapoff "$ZRAM_DEV" 2>/dev/null || true
-  if [ -e "$ZRAM_SYS/reset" ]; then
-    echo 1 > "$ZRAM_SYS/reset" 2>/dev/null || true
-  fi
-  if [ -e "$ZRAM_SYS/comp_algorithm" ]; then
-    echo "lz4" > "$ZRAM_SYS/comp_algorithm" 2>/dev/null || true
-  fi
-  if [ -e "$ZRAM_SYS/disksize" ]; then
-    echo "$ZRAM_SIZE_BYTES" > "$ZRAM_SYS/disksize" 2>/dev/null || true
-  fi
-  mkswap "$ZRAM_DEV" >/dev/null 2>&1 || true
-  swapon "$ZRAM_DEV" 2>/dev/null || true
-fi
+          if [ -b "$ZRAM_DEV" ] && [ -d "$ZRAM_SYS" ]; then
+            swapoff "$ZRAM_DEV" 2>/dev/null || true
+            if [ -e "$ZRAM_SYS/reset" ]; then
+              echo 1 > "$ZRAM_SYS/reset" 2>/dev/null || true
+            fi
+            if [ -e "$ZRAM_SYS/comp_algorithm" ]; then
+              echo "lz4" > "$ZRAM_SYS/comp_algorithm" 2>/dev/null || true
+            fi
+            if [ -e "$ZRAM_SYS/disksize" ]; then
+              echo "$ZRAM_SIZE_BYTES" > "$ZRAM_SYS/disksize" 2>/dev/null || true
+            fi
+            mkswap "$ZRAM_DEV" >/dev/null 2>&1 || true
+            swapon "$ZRAM_DEV" 2>/dev/null || true
+          fi
 
-# 3. CPU Governor -> ondemand
-for gov_node in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
-  if [ -e "$gov_node" ] && [ -w "$gov_node" ]; then
-    echo "ondemand" > "$gov_node" 2>/dev/null || true
-  fi
-done
+          for gov_node in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+            if [ -e "$gov_node" ] && [ -w "$gov_node" ]; then
+              echo "ondemand" > "$gov_node" 2>/dev/null || true
+            fi
+          done
 
-# 4. GPU Governor -> msm-adreno-tz
-for gpu_gov in \
-  /sys/class/kgsl/kgsl-3d0/devfreq/governor \
-  /sys/devices/soc*/*kgsl*/devfreq/governor \
-  /sys/class/devfreq/*kgsl*/governor
-do
-  for g in $gpu_gov; do
-    if [ -e "$g" ] && [ -w "$g" ]; then
-      echo "msm-adreno-tz" > "$g" 2>/dev/null || true
-    fi
-  done
-done
-EOF
+          for gpu_gov in \
+            /sys/class/kgsl/kgsl-3d0/devfreq/governor \
+            /sys/devices/soc*/*kgsl*/devfreq/governor \
+            /sys/class/devfreq/*kgsl*/governor
+          do
+            for g in $gpu_gov; do
+              if [ -e "$g" ] && [ -w "$g" ]; then
+                echo "msm-adreno-tz" > "$g" 2>/dev/null || true
+              fi
+            done
+          done
+          EOF
           chmod +x ~/anykernel/apply_defaults.sh
 
           cat << 'EOF' > ~/anykernel/anykernel.sh
-### AnyKernel3 Ramdisk Mod Script
-## osm0sis @ xda-developers
+          ### AnyKernel3 Ramdisk Mod Script
+          ## osm0sis @ xda-developers
 
-properties() { '
-kernel.string=Redmi 2 Kernel (Nusantara 64-bit - Magisk 23 Safe)
-do.devicecheck=1
-do.modules=0
-do.systemless=1
-do.cleanup=1
-do.cleanuponabort=0
-device.name1=wt88047
-device.name2=2014811
-device.name3=Redmi 2
-device.name4=Wingtech 2014811
-supported.versions=10
-supported.patchlevels=
-'; }
+          properties() { '
+          kernel.string=Redmi 2 Kernel (Nusantara 64-bit - Magisk 23 Safe)
+          do.devicecheck=1
+          do.modules=0
+          do.systemless=1
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=wt88047
+          device.name2=2014811
+          device.name3=Redmi 2
+          device.name4=Wingtech 2014811
+          supported.versions=10
+          supported.patchlevels=
+          '; }
 
-block=/dev/block/bootdevice/by-name/boot;
-is_slot_device=0;
-ramdisk_compression=auto;
-patch_vbmeta_flag=auto;
+          block=/dev/block/bootdevice/by-name/boot;
+          is_slot_device=0;
+          ramdisk_compression=auto;
+          patch_vbmeta_flag=auto;
 
-. tools/ak3-core.sh;
+          . tools/ak3-core.sh;
 
-dump_boot;
-write_boot;
-EOF
+          dump_boot;
+          write_boot;
+          EOF
 
       - name: Package Flashable Zip
         run: |
