@@ -50,7 +50,23 @@ jobs:
       - name: Configure Kernel Options for FKM + ZRAM/LZ4 + Governors
         run: |
           cd kernel
-          make O=out ARCH=arm64 "${{ github.event.inputs.defconfig }}"
+          echo "=== DAFTAR DEFCONFIG TERSEDIA ==="
+          ls -1 arch/arm64/configs/ || true
+
+          DEFCONFIG="${{ github.event.inputs.defconfig }}"
+          if [ ! -f "arch/arm64/configs/${DEFCONFIG}" ]; then
+            echo "Defconfig '${DEFCONFIG}' tidak ditemukan, mencari kandidat wt88047/msm8916..."
+            CANDIDATE=$(ls -1 arch/arm64/configs/ 2>/dev/null | grep -E 'wt88047|msm8916' | head -n 1 || true)
+            if [ -n "$CANDIDATE" ]; then
+              echo "Menggunakan kandidat defconfig: ${CANDIDATE}"
+              DEFCONFIG="$CANDIDATE"
+            else
+              echo "Tidak ada defconfig yang cocok di arch/arm64/configs/!"
+              exit 1
+            fi
+          fi
+
+          make O=out ARCH=arm64 "${DEFCONFIG}"
 
           enable_if_exists() {
             local sym="$1"
@@ -281,4 +297,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Redmi2-Kernel-Final
-          path: Redmi2-*.zip
+          path: ~/Redmi2-*.zip
