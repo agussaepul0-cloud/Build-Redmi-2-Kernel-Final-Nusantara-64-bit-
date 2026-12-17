@@ -1,5 +1,3 @@
-
-          path: ~/Redmi2-*.zip
 name: Build Redmi 2 Kernel Final (Nusantara 64-bit)
 
 on:
