@@ -6,7 +6,7 @@ on:
       defconfig:
         description: 'Nama defconfig (di arch/arm64/configs/)'
         required: true
-        default: 'msm8916-perf_defconfig'
+        default: 'wt88047-perf_defconfig'
       kernel_name:
         description: 'Custom LOCALVERSION / nama kernel'
         required: true
@@ -20,6 +20,8 @@ jobs:
       - name: Checkout Kernel Source
         uses: actions/checkout@v4
         with:
+          repository: taalojarvi/wt88047
+          ref: 3.10.89-ME-stable
           path: kernel
 
       - name: Install Build Dependencies
