@@ -38,29 +38,32 @@ jobs:
           path: |
             ~/tc
             ~/.ccache
-          key: ${{ format('redmi2-arm64-gcc49-v5-{0}-{1}', runner.os, inputs.defconfig) }}
+          key: ${{ format('redmi2-arm64-gcc49-v6-{0}-{1}', runner.os, inputs.defconfig) }}
           restore-keys: |
-            redmi2-arm64-gcc49-v5-
+            redmi2-arm64-gcc49-v6-
 
       - name: Setup GCC 4.9 Toolchain (AArch64)
         run: |
           TC_DIR="/home/runner/tc/gcc64"
-
-          if [ ! -d "${TC_DIR}/.git" ]; then
-            rm -rf "$TC_DIR"
-            mkdir -p /home/runner/tc
-            if ! git clone --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 "$TC_DIR"; then
-              echo "Clone dari android.googlesource.com gagal, mencoba mirror GitHub..."
-              rm -rf "$TC_DIR"
-              git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git "$TC_DIR"
-            fi
-          fi
-
-          ls -la "$TC_DIR"
-          GCC_BIN=$(find "$TC_DIR" -maxdepth 4 -type f -name "aarch64-linux-android-gcc" | head -n 1 || true)
+          GCC_BIN=$(find "$TC_DIR" -maxdepth 5 -type f -name "aarch64-linux-android-gcc" 2>/dev/null | head -n 1 || true)
 
           if [ -z "$GCC_BIN" ]; then
-            echo "Binary aarch64-linux-android-gcc tidak ditemukan di dalam $TC_DIR!"
+            rm -rf "$TC_DIR"
+            mkdir -p /home/runner/tc
+            git clone --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 "$TC_DIR" || true
+            GCC_BIN=$(find "$TC_DIR" -maxdepth 5 -type f -name "aarch64-linux-android-gcc" 2>/dev/null | head -n 1 || true)
+          fi
+
+          if [ -z "$GCC_BIN" ]; then
+            echo "Repo googlesource kosong/tidak berisi binary, mencoba mirror LineageOS..."
+            rm -rf "$TC_DIR"
+            git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git "$TC_DIR" || true
+            GCC_BIN=$(find "$TC_DIR" -maxdepth 5 -type f -name "aarch64-linux-android-gcc" 2>/dev/null | head -n 1 || true)
+          fi
+
+          if [ -z "$GCC_BIN" ]; then
+            echo "Binary aarch64-linux-android-gcc tetap tidak ditemukan! Isi folder:"
+            ls -la "$TC_DIR" || true
             exit 1
           fi
 
