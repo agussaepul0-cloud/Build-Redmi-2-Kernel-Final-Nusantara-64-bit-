@@ -68,6 +68,7 @@ jobs:
             fi
           fi
 
+          mkdir -p out
           make O=out ARCH=arm64 "${DEFCONFIG}"
 
           enable_if_exists() {
