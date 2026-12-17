@@ -38,28 +38,35 @@ jobs:
           path: |
             ~/tc
             ~/.ccache
-          key: ${{ format('redmi2-arm64-gcc49-v4-{0}-{1}', runner.os, inputs.defconfig) }}
+          key: ${{ format('redmi2-arm64-gcc49-v5-{0}-{1}', runner.os, inputs.defconfig) }}
           restore-keys: |
-            redmi2-arm64-gcc49-v4-
+            redmi2-arm64-gcc49-v5-
 
       - name: Setup GCC 4.9 Toolchain (AArch64)
         run: |
           TC_DIR="/home/runner/tc/gcc64"
-          GCC_BIN="${TC_DIR}/bin/aarch64-linux-android-gcc"
 
-          if [ ! -x "$GCC_BIN" ]; then
+          if [ ! -d "${TC_DIR}/.git" ]; then
             rm -rf "$TC_DIR"
             mkdir -p /home/runner/tc
-
             if ! git clone --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 "$TC_DIR"; then
-              echo "Clone dari android.googlesource.com gagal, mencoba mirror GitHub LineageOS..."
+              echo "Clone dari android.googlesource.com gagal, mencoba mirror GitHub..."
               rm -rf "$TC_DIR"
               git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git "$TC_DIR"
             fi
           fi
 
           ls -la "$TC_DIR"
-          ls -la "${TC_DIR}/bin"
+          GCC_BIN=$(find "$TC_DIR" -maxdepth 4 -type f -name "aarch64-linux-android-gcc" | head -n 1 || true)
+
+          if [ -z "$GCC_BIN" ]; then
+            echo "Binary aarch64-linux-android-gcc tidak ditemukan di dalam $TC_DIR!"
+            exit 1
+          fi
+
+          chmod +x "$GCC_BIN"
+          TC_BIN_DIR=$(dirname "$GCC_BIN")
+          echo "TC_BIN_DIR=${TC_BIN_DIR}" >> "$GITHUB_ENV"
           "$GCC_BIN" --version
 
       - name: Configure Kernel Options for FKM + ZRAM/LZ4 + Governors
@@ -195,11 +202,11 @@ jobs:
         env:
           ARCH: arm64
           SUBARCH: arm64
-          CROSS_COMPILE: "ccache /home/runner/tc/gcc64/bin/aarch64-linux-android-"
           KBUILD_BUILD_USER: nusantara
           KBUILD_BUILD_HOST: build-server
         run: |
           cd kernel
+          export CROSS_COMPILE="ccache ${{ env.TC_BIN_DIR }}/aarch64-linux-android-"
           for f in scripts/dtc/dtc-lexer.l scripts/dtc/dtc-lexer.lex.c_shipped; do
             if [ -f "$f" ]; then
               sed -i 's/^\(YYLTYPE yylloc;\)/extern \1/' "$f" || true
