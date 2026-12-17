@@ -38,9 +38,9 @@ jobs:
           path: |
             ~/tc
             ~/.ccache
-          key: ${{ format('redmi2-arm64-gcc49-v6-{0}-{1}', runner.os, inputs.defconfig) }}
+          key: ${{ format('redmi2-arm64-gcc49-v7-{0}-{1}', runner.os, inputs.defconfig) }}
           restore-keys: |
-            redmi2-arm64-gcc49-v6-
+            redmi2-arm64-gcc49-v7-
 
       - name: Setup GCC 4.9 Toolchain (AArch64)
         run: |
@@ -173,8 +173,10 @@ jobs:
             enable_if_exists "$iosched"
           done
 
-          # Matikan IOSCHED_ZEN agar tidak memicu redefinition __modver_attr di zen-iosched.c
+          # Matikan opsi yang memicu error pada source kernel 3.10.89 ini
           ./scripts/config --file out/.config -d IOSCHED_ZEN || true
+          ./scripts/config --file out/.config -d IOSCHED_BFQ || true
+          ./scripts/config --file out/.config -d CGROUP_BFQIO || true
 
           for extra in \
             SWAP \
