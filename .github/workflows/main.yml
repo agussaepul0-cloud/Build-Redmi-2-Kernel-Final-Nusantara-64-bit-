@@ -38,16 +38,18 @@ jobs:
           path: |
             ~/tc
             ~/.ccache
-          key: ${{ format('redmi2-arm64-gcc49-{0}-{1}', runner.os, inputs.defconfig) }}
+          key: ${{ format('redmi2-arm64-gcc49-v3-{0}-{1}', runner.os, inputs.defconfig) }}
           restore-keys: |
-            redmi2-arm64-gcc49-
+            redmi2-arm64-gcc49-v3-
 
       - name: Setup GCC 4.9 Toolchain (AArch64)
         run: |
-          if [ ! -d ~/tc/gcc64/bin ]; then
+          if [ ! -x ~/tc/gcc64/bin/aarch64-linux-android-gcc ]; then
+            rm -rf ~/tc/gcc64
             mkdir -p ~/tc
             git clone --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 ~/tc/gcc64
           fi
+          ls -la ~/tc/gcc64/bin/aarch64-linux-android-gcc
 
       - name: Configure Kernel Options for FKM + ZRAM/LZ4 + Governors
         run: |
@@ -187,6 +189,11 @@ jobs:
           KBUILD_BUILD_HOST: build-server
         run: |
           cd kernel
+          for f in scripts/dtc/dtc-lexer.l scripts/dtc/dtc-lexer.lex.c_shipped; do
+            if [ -f "$f" ]; then
+              sed -i 's/^\(YYLTYPE yylloc;\)/extern \1/' "$f" || true
+            fi
+          done
           export LOCALVERSION="-${{ github.event.inputs.kernel_name }}"
           make -j$(nproc --all) O=out
           ccache -s || true
