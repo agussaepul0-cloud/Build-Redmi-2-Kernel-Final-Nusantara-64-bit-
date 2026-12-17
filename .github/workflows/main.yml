@@ -1,0 +1,293 @@
+name: Build Redmi 2 Kernel Final (Nusantara 64-bit)
+
+on:
+  workflow_dispatch:
+    inputs:
+      defconfig:
+        description: 'Nama defconfig (di arch/arm64/configs/)'
+        required: true
+        default: 'msm8916-perf_defconfig'
+      kernel_name:
+        description: 'Custom LOCALVERSION / nama kernel'
+        required: true
+        default: 'Nusantara-64bit-Final'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Kernel Source
+        uses: actions/checkout@v4
+        with:
+          path: kernel
+
+      - name: Install Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
+            git libelf-dev libgmp3-dev libmpc-dev libmpfr-dev libssl-dev \
+            libxml2-dev lzop python3 python-is-python3 zip zlib1g-dev
+
+      - name: Cache Toolchain & CCache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/tc
+            ~/.ccache
+          key: redmi2-arm64-gcc49-${{ runner.os }}-${{ hashFiles('kernel/arch/arm64/configs/' + inputs.defconfig) }}
+          restore-keys: |
+            redmi2-arm64-gcc49-${{ runner.os }}-
+
+      - name: Setup GCC 4.9 Toolchain (AArch64)
+        run: |
+          if [ ! -d ~/tc/gcc64/bin ]; then
+            mkdir -p ~/tc
+            git clone --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 ~/tc/gcc64
+          fi
+
+      - name: Configure Kernel Options for FKM + ZRAM/LZ4 + Governors
+        run: |
+          cd kernel
+          make O=out ARCH=arm64 "${{ github.event.inputs.defconfig }}"
+
+          enable_if_exists() {
+            local sym="$1"
+            if grep -rq "config ${sym}\b" arch/arm64/Kconfig Kconfig net/ block/ drivers/ mm/ fs/ kernel/ 2>/dev/null; then
+              ./scripts/config --file out/.config -e "$sym"
+            fi
+          }
+
+          # 1. TCP Congestion Algorithms
+          enable_if_exists "TCP_CONG_ADVANCED"
+          for tcp in \
+            TCP_CONG_BIC \
+            TCP_CONG_CUBIC \
+            TCP_CONG_WESTWOOD \
+            TCP_CONG_HTCP \
+            TCP_CONG_HSTCP \
+            TCP_CONG_HYBLA \
+            TCP_CONG_VEGAS \
+            TCP_CONG_SCALABLE \
+            TCP_CONG_LP \
+            TCP_CONG_VENO \
+            TCP_CONG_YEAH \
+            TCP_CONG_ILLINOIS \
+            TCP_CONG_DCTCP \
+            TCP_CONG_CDG \
+            TCP_CONG_BBR
+          do
+            enable_if_exists "$tcp"
+          done
+
+          # 2. CPU Governors (ondemand + opsi FKM)
+          enable_if_exists "CPU_FREQ_GOV_ONDEMAND"
+          enable_if_exists "CPU_FREQ_GOV_DEFAULT_ONDEMAND"
+          for gov in \
+            CPU_FREQ_GOV_PERFORMANCE \
+            CPU_FREQ_GOV_POWERSAVE \
+            CPU_FREQ_GOV_USERSPACE \
+            CPU_FREQ_GOV_ONDEMAND \
+            CPU_FREQ_GOV_CONSERVATIVE \
+            CPU_FREQ_GOV_INTERACTIVE \
+            CPU_FREQ_GOV_SCHEDUTIL \
+            CPU_FREQ_GOV_SMARTMAX \
+            CPU_FREQ_GOV_IMPULSE \
+            CPU_FREQ_GOV_BLU_ACTIVE \
+            CPU_FREQ_GOV_DARKNESS \
+            CPU_FREQ_GOV_ALUCARD \
+            CPU_FREQ_GOV_ELEMENTALX \
+            CPU_FREQ_GOV_CONSERVATIVE_X \
+            CPU_FREQ_GOV_INTERACTIVEX \
+            CPU_FREQ_GOV_ONDEMANDX
+          do
+            enable_if_exists "$gov"
+          done
+
+          # 3. GPU / Devfreq Governors
+          for gpu_opt in \
+            DEVFREQ_GOV_SIMPLE_ONDEMAND \
+            DEVFREQ_GOV_PERFORMANCE \
+            DEVFREQ_GOV_POWERSAVE \
+            DEVFREQ_GOV_USERSPACE \
+            MSM_KGSL
+          do
+            enable_if_exists "$gpu_opt"
+          done
+
+          # 4. I/O Schedulers
+          for iosched in \
+            IOSCHED_NOOP \
+            IOSCHED_DEADLINE \
+            IOSCHED_ROW \
+            IOSCHED_CFQ \
+            CFQ_GROUP_IOSCHED \
+            IOSCHED_BFQ \
+            CGROUP_BFQIO \
+            IOSCHED_FIOPS \
+            IOSCHED_SIO \
+            IOSCHED_ZEN \
+            IOSCHED_MAPLE \
+            IOSCHED_ANXIETY \
+            IOSCHED_TRIPNDROID
+          do
+            enable_if_exists "$iosched"
+          done
+
+          # 5. Memory / ZRAM / LZ4 / Swap Extras
+          for extra in \
+            SWAP \
+            ZSWAP \
+            ZSMALLOC \
+            ZRAM \
+            ZRAM_WRITEBACK \
+            ZRAM_MEMORY_TRACKING \
+            ZRAM_DEF_COMP_LZ4 \
+            CRYPTO_LZ4 \
+            CRYPTO_LZ4HC \
+            LZ4_COMPRESS \
+            LZ4_DECOMPRESS \
+            CLEANCACHE \
+            FRONTSWAP \
+            KSM
+          do
+            enable_if_exists "$extra"
+          done
+
+          if grep -rq "config ZRAM_DEF_COMP_LZ4\b" arch/arm64/Kconfig Kconfig drivers/ mm/ 2>/dev/null; then
+            ./scripts/config --file out/.config --set-str ZRAM_DEF_COMP "lz4" || true
+          fi
+
+          yes "" | make O=out ARCH=arm64 oldconfig
+
+          echo "=== RINGKASAN OPSI AKTIF (.config) ==="
+          grep -E "^CONFIG_(TCP_CONG_|CPU_FREQ_GOV_|DEVFREQ_GOV_|IOSCHED_|ZRAM|ZSWAP|LZ4|SWAP|KSM)" out/.config || true
+
+      - name: Build Kernel
+        env:
+          ARCH: arm64
+          SUBARCH: arm64
+          CROSS_COMPILE: "ccache /home/runner/tc/gcc64/bin/aarch64-linux-android-"
+          KBUILD_BUILD_USER: nusantara
+          KBUILD_BUILD_HOST: build-server
+        run: |
+          cd kernel
+          export LOCALVERSION="-${{ github.event.inputs.kernel_name }}"
+          make -j$(nproc --all) O=out
+          ccache -s || true
+
+      - name: Setup & Configure AnyKernel3 for Redmi 2
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git ~/anykernel
+
+          IMG=""
+          for candidate in \
+            "kernel/out/arch/arm64/boot/Image.gz-dtb" \
+            "kernel/out/arch/arm64/boot/Image.gz" \
+            "kernel/out/arch/arm64/boot/zImage-dtb"
+          do
+            if [ -f "$candidate" ]; then
+              IMG="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$IMG" ]; then
+            echo "File image kernel tidak ditemukan di out/arch/arm64/boot/!"
+            ls -la kernel/out/arch/arm64/boot/ || true
+            exit 1
+          fi
+
+          cp "$IMG" ~/anykernel/
+
+          cat << 'EOF' > ~/anykernel/apply_defaults.sh
+#!/system/bin/sh
+# 1. Swappiness 100
+if [ -e "/proc/sys/vm/swappiness" ]; then
+  echo 100 > /proc/sys/vm/swappiness 2>/dev/null || true
+fi
+
+# 2. ZRAM 1GB (1073741824 bytes) + LZ4
+ZRAM_DEV="/dev/block/zram0"
+ZRAM_SYS="/sys/block/zram0"
+ZRAM_SIZE_BYTES="1073741824"
+
+if [ -b "$ZRAM_DEV" ] && [ -d "$ZRAM_SYS" ]; then
+  swapoff "$ZRAM_DEV" 2>/dev/null || true
+  if [ -e "$ZRAM_SYS/reset" ]; then
+    echo 1 > "$ZRAM_SYS/reset" 2>/dev/null || true
+  fi
+  if [ -e "$ZRAM_SYS/comp_algorithm" ]; then
+    echo "lz4" > "$ZRAM_SYS/comp_algorithm" 2>/dev/null || true
+  fi
+  if [ -e "$ZRAM_SYS/disksize" ]; then
+    echo "$ZRAM_SIZE_BYTES" > "$ZRAM_SYS/disksize" 2>/dev/null || true
+  fi
+  mkswap "$ZRAM_DEV" >/dev/null 2>&1 || true
+  swapon "$ZRAM_DEV" 2>/dev/null || true
+fi
+
+# 3. CPU Governor -> ondemand
+for gov_node in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+  if [ -e "$gov_node" ] && [ -w "$gov_node" ]; then
+    echo "ondemand" > "$gov_node" 2>/dev/null || true
+  fi
+done
+
+# 4. GPU Governor -> msm-adreno-tz
+for gpu_gov in \
+  /sys/class/kgsl/kgsl-3d0/devfreq/governor \
+  /sys/devices/soc*/*kgsl*/devfreq/governor \
+  /sys/class/devfreq/*kgsl*/governor
+do
+  for g in $gpu_gov; do
+    if [ -e "$g" ] && [ -w "$g" ]; then
+      echo "msm-adreno-tz" > "$g" 2>/dev/null || true
+    fi
+  done
+done
+EOF
+          chmod +x ~/anykernel/apply_defaults.sh
+
+          cat << 'EOF' > ~/anykernel/anykernel.sh
+### AnyKernel3 Ramdisk Mod Script
+## osm0sis @ xda-developers
+
+properties() { '
+kernel.string=Redmi 2 Kernel (Nusantara 64-bit - Magisk 23 Safe)
+do.devicecheck=1
+do.modules=0
+do.systemless=1
+do.cleanup=1
+do.cleanuponabort=0
+device.name1=wt88047
+device.name2=2014811
+device.name3=Redmi 2
+device.name4=Wingtech 2014811
+supported.versions=10
+supported.patchlevels=
+'; }
+
+block=/dev/block/bootdevice/by-name/boot;
+is_slot_device=0;
+ramdisk_compression=auto;
+patch_vbmeta_flag=auto;
+
+. tools/ak3-core.sh;
+
+dump_boot;
+write_boot;
+EOF
+
+      - name: Package Flashable Zip
+        run: |
+          cd ~/anykernel
+          ZIP_NAME="Redmi2-${{ github.event.inputs.kernel_name }}-$(date +%Y%m%d-%H%M).zip"
+          zip -r9 "../${ZIP_NAME}" . -x '*.git*'
+
+      - name: Upload Kernel Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Redmi2-Kernel-Final
+          path: Redmi2-*.zip
